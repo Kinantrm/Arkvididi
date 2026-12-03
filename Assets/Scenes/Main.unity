@@ -472,7 +472,7 @@ GameObject:
   - component: {fileID: 698896568}
   - component: {fileID: 698896567}
   m_Layer: 0
-  m_Name: Bg
+  m_Name: VidRenderer
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -1077,6 +1077,6 @@ SceneRoots:
   - {fileID: 1150754507}
   - {fileID: 873635451}
   - {fileID: 698896568}
-  - {fileID: 2123122483}
   - {fileID: 323276412}
   - {fileID: 1374705773}
+  - {fileID: 2123122483}
