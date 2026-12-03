@@ -1,14 +1,26 @@
+
 using UnityEngine;
+using UnityEngine.UI;
 
 public class HoldBall : MonoBehaviour
 {
-private Rigidbody2D rb;
-private Camera mainCamera;
+    [Header("Drag Settings")]
+    private Rigidbody2D rb;
+    private Camera mainCamera;
+    private bool isDragging = false;
+    private float originalGravity;
+    private Vector2 offset;
 
-private bool isDragging = false;
+    [Header("Airtime Settings")]
+    public float targetAirtime = 30f;
+    public float currentAirtime = 0f;
 
-private float originalGravity;
-private Vector2 offset;
+    private bool isGrounded = false;
+    private bool hasWon = false;
+
+    [Header("UI")]
+    public Text airtimeText;
+    public GameObject winPanel;
 
     void Start()
     {
@@ -16,14 +28,20 @@ private Vector2 offset;
         mainCamera = Camera.main;
 
         originalGravity = rb.gravityScale;
+
+        if (winPanel != null)
+            winPanel.SetActive(false);
     }
 
     void Update()
     {
-        //Klik kiri diklik
+        if (hasWon) return;
+
+        // Start dragging
         if (Input.GetMouseButtonDown(0))
         {
-            Vector2 mousePosition = mainCamera.ScreenToWorldPoint(Input.mousePosition);
+            Vector2 mousePosition =
+                mainCamera.ScreenToWorldPoint(Input.mousePosition);
 
             Collider2D hit = Physics2D.OverlapPoint(mousePosition);
 
@@ -38,18 +56,39 @@ private Vector2 offset;
             }
         }
 
-        //Klik kiri dilepas
+        // Release ball
         if (Input.GetMouseButtonUp(0))
         {
             ReleaseBall();
+        }
+
+        // Count airtime while dragging and airborne
+        if (isDragging && !isGrounded)
+        {
+            currentAirtime += Time.deltaTime;
+        }
+
+        // Update UI
+        if (airtimeText != null)
+        {
+            airtimeText.text = "Airtime: " +
+                currentAirtime.ToString("F1") + " / " +
+                targetAirtime + "s";
+        }
+
+        // Win condition
+        if (currentAirtime >= targetAirtime)
+        {
+            WinGame();
         }
     }
 
     void FixedUpdate()
     {
-        if (isDragging)
+        if (isDragging && !hasWon)
         {
-            Vector2 mousePosition = mainCamera.ScreenToWorldPoint(Input.mousePosition);
+            Vector2 mousePosition =
+                mainCamera.ScreenToWorldPoint(Input.mousePosition);
 
             rb.MovePosition(mousePosition + offset);
         }
@@ -62,5 +101,43 @@ private Vector2 offset;
         isDragging = false;
 
         rb.gravityScale = originalGravity;
+    }
+
+    // Detect Ground collision
+    private void OnCollisionEnter2D(Collision2D collision)
+    {
+        if (collision.gameObject.CompareTag("Ground"))
+        {
+            isGrounded = true;
+        }
+    }
+
+    private void OnCollisionStay2D(Collision2D collision)
+    {
+        if (collision.gameObject.CompareTag("Ground"))
+        {
+            isGrounded = true;
+        }
+    }
+
+    private void OnCollisionExit2D(Collision2D collision)
+    {
+        if (collision.gameObject.CompareTag("Ground"))
+        {
+            isGrounded = false;
+        }
+    }
+
+    void WinGame()
+    {
+        hasWon = true;
+        isDragging = false;
+
+        rb.gravityScale = 0;
+
+        if (winPanel != null)
+            winPanel.SetActive(true);
+
+        Debug.Log("YOU WIN! Total Airtime: " + currentAirtime);
     }
 }
