@@ -1,9 +1,10 @@
 using System.Collections;
 using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
-public class TaskNote : MonoBehaviour
+public class TaskNote : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDragHandler
 {
     [Header("References")]
     public TMP_Text titleText;
@@ -22,14 +23,23 @@ public class TaskNote : MonoBehaviour
     public float punchScale = 1.15f;
     public float punchDuration = 0.25f;
 
+    [Header("Drag")]
+    public bool draggable = true;
+    public float dragScale = 1.08f;       // sedikit membesar saat diangkat
+
     [HideInInspector] public Vector2 jitter;
     [HideInInspector] public float restRotation;
+    [HideInInspector] public RectTransform container;   // diisi oleh DayTaskManager
 
     public string TaskID { get; private set; }
     public bool IsCompleted { get; private set; }
+    public bool WasDragged { get; private set; }
 
     RectTransform rect;
     Coroutine moveRoutine;
+    Coroutine punchRoutine;
+    Vector2 dragOffset;
+    bool isDragging;
 
     void Awake()
     {
@@ -50,7 +60,11 @@ public class TaskNote : MonoBehaviour
         IsCompleted = done;
         ApplyVisual(done);
 
-        if (done) StartCoroutine(Punch());
+        if (done)
+        {
+            if (punchRoutine != null) StopCoroutine(punchRoutine);
+            punchRoutine = StartCoroutine(Punch());
+        }
     }
 
     void ApplyVisual(bool done)
@@ -75,8 +89,17 @@ public class TaskNote : MonoBehaviour
 
     public void MoveTo(Vector2 targetPos, float targetRotZ, float delay)
     {
-        if (moveRoutine != null) StopCoroutine(moveRoutine);
+        StopMove();
         moveRoutine = StartCoroutine(MoveRoutine(targetPos, targetRotZ, delay));
+    }
+
+    void StopMove()
+    {
+        if (moveRoutine != null)
+        {
+            StopCoroutine(moveRoutine);
+            moveRoutine = null;
+        }
     }
 
     IEnumerator MoveRoutine(Vector2 targetPos, float targetRotZ, float delay)
@@ -102,6 +125,7 @@ public class TaskNote : MonoBehaviour
 
         rect.anchoredPosition = targetPos;
         rect.localRotation = Quaternion.Euler(0, 0, targetRotZ);
+        moveRoutine = null;
     }
 
     IEnumerator Punch()
@@ -114,6 +138,55 @@ public class TaskNote : MonoBehaviour
             rect.localScale = Vector3.one * s;
             yield return null;
         }
+        rect.localScale = Vector3.one;
+        punchRoutine = null;
+    }
+
+    // ---------- DRAG ----------
+
+    bool PointerToLocal(PointerEventData e, out Vector2 local)
+    {
+        RectTransform space = container != null
+            ? container
+            : rect.parent as RectTransform;
+
+        return RectTransformUtility.ScreenPointToLocalPointInRectangle(
+            space, e.position, e.pressEventCamera, out local);
+    }
+
+    public void OnBeginDrag(PointerEventData eventData)
+    {
+        if (!draggable) return;
+        if (!PointerToLocal(eventData, out Vector2 local)) return;
+
+        isDragging = true;
+        WasDragged = true;
+
+        StopMove();
+        if (punchRoutine != null)
+        {
+            StopCoroutine(punchRoutine);
+            punchRoutine = null;
+        }
+
+        transform.SetAsLastSibling();               // tampil paling depan
+        dragOffset = rect.anchoredPosition - local;
+        rect.localScale = Vector3.one * dragScale;
+    }
+
+    public void OnDrag(PointerEventData eventData)
+    {
+        if (!isDragging) return;
+        if (!PointerToLocal(eventData, out Vector2 local)) return;
+
+        rect.anchoredPosition = local + dragOffset;
+    }
+
+    public void OnEndDrag(PointerEventData eventData)
+    {
+        if (!isDragging) return;
+
+        isDragging = false;
         rect.localScale = Vector3.one;
     }
 }

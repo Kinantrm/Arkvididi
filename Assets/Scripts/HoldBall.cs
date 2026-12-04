@@ -92,9 +92,8 @@ public class HoldBall : MonoBehaviour
         // Update UI
         if (airtimeText != null)
         {
-            airtimeText.text = "Airtime: " +
-                currentAirtime.ToString("F1") + " / " +
-                targetAirtime + "s";
+            airtimeText.text = 
+                currentAirtime.ToString("F1")  + "s";
         }
 
         // Win condition

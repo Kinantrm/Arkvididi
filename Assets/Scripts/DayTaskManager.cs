@@ -28,14 +28,21 @@ public class DayTaskManager : MonoBehaviour
 
     [Header("Paper Notes")]
     public TaskNote notePrefab;
-    public RectTransform notesContainer;       // full screen, pivot (0.5, 0.5)
-    public int columns = 3;                    // jumlah note per baris
-    public Vector2 spacing = new Vector2(320f, 220f);
-    public Vector2 centerOffset = Vector2.zero;
+    public RectTransform notesContainer;       // stretch penuh, pivot (0.5, 0.5)
+
+    [Header("Area Spawn")]
+    [Tooltip("Object kosong (RectTransform) yang kamu taruh di scene sebagai area tumpukan note")]
+    public RectTransform spawnArea;
+    [Tooltip("Geseran tiap note berikutnya. Y negatif = menumpuk ke bawah")]
+    public Vector2 stackOffset = new Vector2(0f, -60f);
+    [Tooltip("Jarak note pertama dari tepi atas area")]
+    public float topPadding = 10f;
+
+    [Header("Animasi Muncul")]
     public float spawnHeightOffset = 150f;     // jarak ekstra di atas layar
     public float delayBetweenNotes = 0.2f;
-    public Vector2 randomPositionJitter = new Vector2(15f, 15f);
-    public Vector2 randomRotationRange = new Vector2(-6f, 6f);
+    public Vector2 randomPositionJitter = new Vector2(6f, 3f);
+    public Vector2 randomRotationRange = new Vector2(-3f, 3f);
 
     [Header("Current Progress")]
     public int currentDay = 1;
@@ -53,6 +60,7 @@ public class DayTaskManager : MonoBehaviour
 
     void StartDay()
     {
+        // Reset status selesai semua tugas (tugas lama tetap menumpuk)
         foreach (TaskData task in activeTasks)
             task.isCompleted = false;
 
@@ -64,6 +72,7 @@ public class DayTaskManager : MonoBehaviour
 
             foreach (string task in newTasks)
             {
+                // Format: ID|Nama Tugas
                 string[] parts = task.Split('|');
 
                 if (parts.Length == 2)
@@ -93,14 +102,36 @@ public class DayTaskManager : MonoBehaviour
         OnDayStarted?.Invoke(currentDay);
     }
 
+    // Titik pusat note pertama, dihitung dari bagian atas spawnArea
+    Vector2 GetStackStart()
+    {
+        if (spawnArea == null) return Vector2.zero;
+
+        float noteHalfHeight = notePrefab.GetComponent<RectTransform>().rect.height * 0.5f;
+
+        Vector3 localInArea = new Vector3(
+            spawnArea.rect.center.x,
+            spawnArea.rect.yMax - topPadding - noteHalfHeight,
+            0f);
+
+        Vector3 world = spawnArea.TransformPoint(localInArea);
+        Vector3 inContainer = notesContainer.InverseTransformPoint(world);
+
+        return new Vector2(inContainer.x, inContainer.y);
+    }
+
     void SpawnAndLayoutNotes(List<TaskData> newlyAdded)
     {
         if (notePrefab == null || notesContainer == null) return;
 
-        // Buat note untuk tugas baru, mulai dari atas layar
+        if (spawnArea == null)
+            Debug.LogWarning("Spawn Area belum diisi, note akan muncul di tengah container.");
+
+        // Buat note untuk tugas baru
         foreach (TaskData data in newlyAdded)
         {
             TaskNote note = Instantiate(notePrefab, notesContainer);
+            note.container = notesContainer;
             note.Setup(data.taskID, data.taskName);
 
             note.jitter = new Vector2(
@@ -112,32 +143,28 @@ public class DayTaskManager : MonoBehaviour
             notes[data.taskID] = note;
         }
 
-        // Susun semua note (lama bergeser, baru meluncur dari atas)
-        int total = activeTasks.Count;
-        int cols = Mathf.Max(1, columns);
-        int rows = Mathf.CeilToInt(total / (float)cols);
+        Vector2 start = GetStackStart();
+        float containerHeight = notesContainer.rect.height;
+
+        int stackIndex = 0;   // hanya menghitung note yang belum pernah di-drag
         int newIndex = 0;
 
-        for (int i = 0; i < total; i++)
+        foreach (TaskData data in activeTasks)
         {
-            TaskData data = activeTasks[i];
             if (!notes.TryGetValue(data.taskID, out TaskNote note)) continue;
 
-            int row = i / cols;
-            int col = i % cols;
-            int itemsInRow = Mathf.Min(cols, total - row * cols);
+            // Note yang sudah dipindahkan pemain dibiarkan di tempatnya
+            if (note.WasDragged) continue;
 
-            float x = (col - (itemsInRow - 1) * 0.5f) * spacing.x;
-            float y = ((rows - 1) * 0.5f - row) * spacing.y;
-
-            Vector2 target = new Vector2(x, y) + centerOffset + note.jitter;
+            Vector2 target = start + stackOffset * stackIndex + note.jitter;
+            stackIndex++;
 
             float delay = 0f;
 
             if (newlyAdded.Contains(data))
             {
                 RectTransform nr = note.GetComponent<RectTransform>();
-                float startY = notesContainer.rect.height * 0.5f
+                float startY = containerHeight * 0.5f
                                + nr.rect.height * 0.5f
                                + spawnHeightOffset;
 
