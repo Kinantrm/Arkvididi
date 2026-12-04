@@ -4,6 +4,9 @@ using UnityEngine.UI;
 
 public class HoldBall : MonoBehaviour
 {
+    [Header("Task Manager")]
+    public DayTaskManager dayTaskManager;
+
     [Header("Drag Settings")]
     private Rigidbody2D rb;
     private Camera mainCamera;
@@ -22,20 +25,35 @@ public class HoldBall : MonoBehaviour
     public Text airtimeText;
     public GameObject winPanel;
 
-    void Start()
+    [Header("Scale Animation")]
+    public float dragScale = 1.3f;
+    public float scaleSpeed = 8f;
+
+    private Vector3 originalScale;
+    private Vector3 targetScale;
+
+    void Awake()
     {
         rb = GetComponent<Rigidbody2D>();
         mainCamera = Camera.main;
 
         originalGravity = rb.gravityScale;
 
-        if (winPanel != null)
-            winPanel.SetActive(false);
+        // Simpan ukuran awal bola
+        originalScale = transform.localScale;
+        targetScale = originalScale;
     }
 
     void Update()
     {
         if (hasWon) return;
+
+        // Smooth scale animation
+        transform.localScale = Vector3.Lerp(
+            transform.localScale,
+            targetScale,
+            Time.deltaTime * scaleSpeed
+        );
 
         // Start dragging
         if (Input.GetMouseButtonDown(0))
@@ -53,6 +71,9 @@ public class HoldBall : MonoBehaviour
 
                 rb.gravityScale = 0;
                 rb.velocity = Vector2.zero;
+
+                // Bola membesar saat di-drag
+                targetScale = originalScale * dragScale;
             }
         }
 
@@ -101,6 +122,9 @@ public class HoldBall : MonoBehaviour
         isDragging = false;
 
         rb.gravityScale = originalGravity;
+
+        // Kembalikan ukuran bola
+        targetScale = originalScale;
     }
 
     // Detect Ground collision
@@ -128,16 +152,55 @@ public class HoldBall : MonoBehaviour
         }
     }
 
+    // Reset bola next day
+    void OnEnable()
+    {
+        if (dayTaskManager != null)
+            dayTaskManager.OnDayStarted += ResetForNewDay;
+    }
+
+    void OnDisable()
+    {
+        if (dayTaskManager != null)
+            dayTaskManager.OnDayStarted -= ResetForNewDay;
+    }
+
+    void ResetForNewDay(int day)
+    {
+        currentAirtime = 0;
+        hasWon = false;
+        isDragging = false;
+        isGrounded = false;
+
+        rb.gravityScale = originalGravity;
+        rb.velocity = Vector2.zero;
+
+        // Reset ukuran bola
+        transform.localScale = originalScale;
+        targetScale = originalScale;
+
+        if (winPanel != null)
+            winPanel.SetActive(false);
+    }
+
     void WinGame()
     {
+        if (hasWon) return;
+
         hasWon = true;
         isDragging = false;
 
         rb.gravityScale = 0;
 
+        // Kembalikan ukuran bola
+        targetScale = originalScale;
+
         if (winPanel != null)
             winPanel.SetActive(true);
 
-        Debug.Log("YOU WIN! Total Airtime: " + currentAirtime);
+        if (dayTaskManager != null)
+            dayTaskManager.CompleteTask("ball_airtime");
+
+        Debug.Log("BALL TASK COMPLETED!");
     }
 }
