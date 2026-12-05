@@ -19,6 +19,8 @@ public class TaskNote : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDrag
     public GameObject decisionPanel;
     public Button acceptButton;
     public Button rejectButton;
+    [Tooltip("Kalau tombol Tolak disembunyikan, geser tombol Terima ke tengah (X = 0 relatif ke induknya)")]
+    public bool centerAcceptWhenAlone = true;
 
     [Header("Colors")]
     public Color normalColor = Color.white;
@@ -52,10 +54,16 @@ public class TaskNote : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDrag
     Vector2 dragOffset;
     bool isDragging;
     Action<bool> onDecision;
+    float acceptRestX;
 
     void Awake()
     {
         rect = GetComponent<RectTransform>();
+
+        // Simpan posisi X tombol Terima (dipakai saat tombol Tolak disembunyikan)
+        if (acceptButton != null)
+            acceptRestX = acceptButton.GetComponent<RectTransform>().anchoredPosition.x;
+
         SetDecisionVisible(false);
     }
 
@@ -70,7 +78,8 @@ public class TaskNote : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDrag
 
     // Ubah note ini jadi tawaran: tombol muncul, drag dimatikan.
     // callback dipanggil dengan true = terima, false = tolak.
-    public void ShowOffer(Action<bool> callback)
+    // allowReject = false -> hanya tombol Terima yang tampil (tawaran wajib)
+    public void ShowOffer(Action<bool> callback, bool allowReject = true)
     {
         IsOffer = true;
         onDecision = callback;
@@ -88,6 +97,18 @@ public class TaskNote : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDrag
         }
 
         SetDecisionVisible(true);
+
+        if (!allowReject && rejectButton != null)
+            rejectButton.gameObject.SetActive(false);
+
+        // Tombol Terima sendirian: taruh di tengah. Kalau ada Tolak: kembali ke posisi semula
+        if (acceptButton != null)
+        {
+            RectTransform ar = acceptButton.GetComponent<RectTransform>();
+            Vector2 p = ar.anchoredPosition;
+            p.x = (!allowReject && centerAcceptWhenAlone) ? 0f : acceptRestX;
+            ar.anchoredPosition = p;
+        }
     }
 
     void Decide(bool accepted)

@@ -26,8 +26,8 @@ public class DayTaskManager : MonoBehaviour
 {
     [Header("Daily Plans")]
     public DailyPlan[] dailyPlans;
-    [Tooltip("Hari 1 langsung diterima tanpa tombol Terima/Tolak (tugas wajib)")]
-    public bool firstDayAutoAccept = true;
+    [Tooltip("Hari 1 hanya menampilkan tombol Terima (tugas pertama wajib diterima, tidak bisa ditolak)")]
+    public bool firstDayAcceptOnly = true;
 
     [Header("UI")]
     public TMP_Text dayText;
@@ -52,6 +52,11 @@ public class DayTaskManager : MonoBehaviour
     [Tooltip("Posisi note tawaran di tengah scene (relatif ke pusat Notes Container)")]
     public Vector2 offerPosition = Vector2.zero;
     public float spawnHeightOffset = 150f;     // jarak ekstra di atas layar
+    [Tooltip("Opsional: komponen BackdropBlur. Background di-blur selama note tawaran ada di tengah")]
+    public BackdropBlur backdropBlur;
+    [Tooltip("Layer khusus note tawaran, harus DI ATAS blur (stretch penuh, pivot 0.5/0.5, sama seperti Notes Container). " +
+             "Kosong = note tawaran ikut berada di Notes Container")]
+    public RectTransform offerContainer;
 
     [Header("Variasi Tampilan")]
     public Vector2 randomPositionJitter = new Vector2(6f, 3f);
@@ -194,17 +199,21 @@ public class DayTaskManager : MonoBehaviour
         TaskNote note = CreateNote(data);
         note.SetStart(new Vector2(offerPosition.x, GetOffscreenTopY(note)), 0f);
 
-        // Hari 1: langsung menempel tanpa tombol
-        if (currentDay == 1 && firstDayAutoAccept)
+        // Taruh note tawaran di layer yang berada di atas blur
+        if (offerContainer != null)
         {
-            AcceptOffer(data, note);
-            StartDay();
-            return;
+            note.transform.SetParent(offerContainer, false);
+            note.container = offerContainer;
         }
+
+        // Blur background (snapshot diambil di akhir frame, saat note masih di luar layar)
+        if (backdropBlur != null)
+            backdropBlur.Show();
 
         // Hari lain: turun ke tengah, tunggu keputusan pemain
         IsAwaitingDecision = true;
-        note.ShowOffer(accepted => ResolveOffer(data, note, accepted));
+        bool allowReject = !(currentDay == 1 && firstDayAcceptOnly);
+        note.ShowOffer(accepted => ResolveOffer(data, note, accepted), allowReject);
         note.MoveTo(offerPosition, 0f, 0f);
     }
 
@@ -212,9 +221,16 @@ public class DayTaskManager : MonoBehaviour
     {
         IsAwaitingDecision = false;
 
+        if (backdropBlur != null)
+            backdropBlur.Hide();
+
         if (accepted)
         {
             AcceptOffer(data, note);
+
+            // Setelah blur hilang, note dipindah ke tumpukan supaya ikut ter-blur di tawaran berikutnya
+            if (offerContainer != null)
+                StartCoroutine(ReturnNoteToStack(note));
         }
         else
         {
@@ -228,6 +244,18 @@ public class DayTaskManager : MonoBehaviour
 
         OnOfferDecided?.Invoke(currentDay, accepted);
         StartDay();
+    }
+
+    IEnumerator ReturnNoteToStack(TaskNote note)
+    {
+        float wait = backdropBlur != null ? backdropBlur.FadeOutDuration : 0f;
+        if (wait > 0f)
+            yield return new WaitForSeconds(wait);
+
+        if (note == null) yield break;
+
+        note.transform.SetParent(notesContainer, true);
+        note.container = notesContainer;
     }
 
     void AcceptOffer(TaskData data, TaskNote note)
