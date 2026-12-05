@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
@@ -6,14 +7,18 @@ using UnityEngine;
 [System.Serializable]
 public class DailyPlan
 {
-    public string[] newTasks;
+    [Tooltip("ID tugas tambahan hari ini (harus sama dengan taskID di HoldBall / QTE). Kosongkan kalau hari ini tidak ada tawaran")]
+    public string taskID;
+    [TextArea(2, 5)]
+    [Tooltip("Deskripsi yang tampil di note tawaran dan di note yang menempel")]
+    public string description;
 }
 
 [System.Serializable]
 public class TaskData
 {
     public string taskID;
-    public string taskName;
+    public string description;
     public bool isCompleted;
 }
 
@@ -21,6 +26,8 @@ public class DayTaskManager : MonoBehaviour
 {
     [Header("Daily Plans")]
     public DailyPlan[] dailyPlans;
+    [Tooltip("Hari 1 langsung diterima tanpa tombol Terima/Tolak (tugas wajib)")]
+    public bool firstDayAutoAccept = true;
 
     [Header("UI")]
     public TMP_Text dayText;
@@ -30,71 +37,214 @@ public class DayTaskManager : MonoBehaviour
     public TaskNote notePrefab;
     public RectTransform notesContainer;       // stretch penuh, pivot (0.5, 0.5)
 
-    [Header("Area Spawn")]
+    [Header("Area Tempel (tumpukan note)")]
     [Tooltip("Object kosong (RectTransform) yang kamu taruh di scene sebagai area tumpukan note")]
     public RectTransform spawnArea;
     [Tooltip("Geseran tiap note berikutnya. Y negatif = menumpuk ke bawah")]
     public Vector2 stackOffset = new Vector2(0f, -60f);
     [Tooltip("Jarak note pertama dari tepi atas area")]
     public float topPadding = 10f;
+    [Tooltip("Ukuran note setelah menempel di area (0.25 = 25% dari ukuran asli)")]
+    [Range(0.05f, 1f)]
+    public float stackedScale = 0.25f;
 
-    [Header("Animasi Muncul")]
+    [Header("Note Tawaran")]
+    [Tooltip("Posisi note tawaran di tengah scene (relatif ke pusat Notes Container)")]
+    public Vector2 offerPosition = Vector2.zero;
     public float spawnHeightOffset = 150f;     // jarak ekstra di atas layar
-    public float delayBetweenNotes = 0.2f;
+
+    [Header("Variasi Tampilan")]
     public Vector2 randomPositionJitter = new Vector2(6f, 3f);
     public Vector2 randomRotationRange = new Vector2(-3f, 3f);
+
+    [Header("Transisi Antar Hari")]
+    [Tooltip("Komponen DayTransition di scene. Kosongkan kalau tidak mau ada transisi")]
+    public DayTransition transition;
+    [Tooltip("Jeda setelah transisi sebelum note tawaran muncul: MINIMUM (detik)")]
+    public float delayBeforeNoteMin = 1f;
+    [Tooltip("Jeda setelah transisi sebelum note tawaran muncul: MAKSIMUM (detik). Samakan dengan Min kalau tidak mau acak")]
+    public float delayBeforeNoteMax = 3f;
+    [Tooltip("Jeda setelah semua tugas selesai sebelum transisi dimulai: MINIMUM (detik)")]
+    public float delayBeforeTransitionMin = 1f;
+    [Tooltip("Jeda setelah semua tugas selesai sebelum transisi dimulai: MAKSIMUM (detik)")]
+    public float delayBeforeTransitionMax = 3f;
 
     [Header("Current Progress")]
     public int currentDay = 1;
 
     public List<TaskData> activeTasks = new List<TaskData>();
 
+    // true selama pemain belum memilih terima/tolak
+    public bool IsAwaitingDecision { get; private set; }
+
+    // true dari saat layar tertutup transisi sampai hari baru benar-benar dimulai
+    public bool IsChangingDay { get; private set; }
+
     public event Action<int> OnDayStarted;
+    // (hari, diterima?) -> berguna untuk menghitung ending nanti
+    public event Action<int, bool> OnOfferDecided;
 
     readonly Dictionary<string, TaskNote> notes = new Dictionary<string, TaskNote>();
 
+    void OnValidate()
+    {
+        delayBeforeNoteMin = Mathf.Max(0f, delayBeforeNoteMin);
+        delayBeforeNoteMax = Mathf.Max(delayBeforeNoteMin, delayBeforeNoteMax);
+        delayBeforeTransitionMin = Mathf.Max(0f, delayBeforeTransitionMin);
+        delayBeforeTransitionMax = Mathf.Max(delayBeforeTransitionMin, delayBeforeTransitionMax);
+    }
+
     void Start()
     {
+        StartCoroutine(IntroRoutine());
+    }
+
+    // Awal game: transisi -> jeda -> note muncul
+    IEnumerator IntroRoutine()
+    {
+        if (dayText != null)
+            dayText.text = "DAY " + currentDay;
+
+        if (transition != null)
+            yield return transition.Play(currentDay, null, transition.startCovered);
+
+        yield return WaitRandom(delayBeforeNoteMin, delayBeforeNoteMax);
+
+        BeginDay();
+    }
+
+    // Tugas selesai: jeda -> transisi (ganti kondisi saat layar tertutup) -> jeda -> note muncul
+    IEnumerator NextDayRoutine()
+    {
+        yield return WaitRandom(delayBeforeTransitionMin, delayBeforeTransitionMax);
+
+        if (transition != null)
+            yield return transition.Play(currentDay, OnScreenCovered);
+        else
+            OnScreenCovered();
+
+        yield return WaitRandom(delayBeforeNoteMin, delayBeforeNoteMax);
+
+        BeginDay();
+    }
+
+    // Dipanggil saat layar tertutup penuh: siapkan kondisi hari baru tanpa terlihat pemain
+    void OnScreenCovered()
+    {
+        IsChangingDay = true;
+
+        foreach (TaskData task in activeTasks)
+            task.isCompleted = false;
+
+        UpdateUI();
+    }
+
+    static IEnumerator WaitRandom(float min, float max)
+    {
+        float seconds = UnityEngine.Random.Range(min, Mathf.Max(min, max));
+        if (seconds > 0f)
+            yield return new WaitForSeconds(seconds);
+    }
+
+    public bool IsTaskActive(string taskID)
+    {
+        return activeTasks.Exists(t => t.taskID == taskID);
+    }
+
+    // ---------- ALUR HARI ----------
+
+    // 1) Munculkan tawaran (kalau ada)  2) pemain memilih  3) hari berjalan
+    void BeginDay()
+    {
+        if (dayText != null)
+            dayText.text = "DAY " + currentDay;
+
+        DailyPlan plan = currentDay <= dailyPlans.Length
+            ? dailyPlans[currentDay - 1]
+            : null;
+
+        // Hari tanpa tawaran
+        if (plan == null || string.IsNullOrWhiteSpace(plan.taskID))
+        {
+            StartDay();
+            return;
+        }
+
+        if (IsTaskActive(plan.taskID.Trim()))
+        {
+            Debug.LogWarning("Task ID sudah ada, tawaran dilewati: " + plan.taskID);
+            StartDay();
+            return;
+        }
+
+        if (notePrefab == null || notesContainer == null)
+        {
+            Debug.LogWarning("Note Prefab / Notes Container belum diisi.");
+            StartDay();
+            return;
+        }
+
+        TaskData data = new TaskData
+        {
+            taskID = plan.taskID.Trim(),
+            description = plan.description,
+            isCompleted = false
+        };
+
+        TaskNote note = CreateNote(data);
+        note.SetStart(new Vector2(offerPosition.x, GetOffscreenTopY(note)), 0f);
+
+        // Hari 1: langsung menempel tanpa tombol
+        if (currentDay == 1 && firstDayAutoAccept)
+        {
+            AcceptOffer(data, note);
+            StartDay();
+            return;
+        }
+
+        // Hari lain: turun ke tengah, tunggu keputusan pemain
+        IsAwaitingDecision = true;
+        note.ShowOffer(accepted => ResolveOffer(data, note, accepted));
+        note.MoveTo(offerPosition, 0f, 0f);
+    }
+
+    void ResolveOffer(TaskData data, TaskNote note, bool accepted)
+    {
+        IsAwaitingDecision = false;
+
+        if (accepted)
+        {
+            AcceptOffer(data, note);
+        }
+        else
+        {
+            // Tolak: note terbang keluar layar lalu dihapus, tidak ada tugas baru
+            notes.Remove(data.taskID);
+            note.MoveTo(new Vector2(offerPosition.x, GetOffscreenTopY(note)), 0f, 0f);
+            Destroy(note.gameObject, note.moveDuration + 0.1f);
+        }
+
+        Debug.Log("DAY " + currentDay + " tawaran " + (accepted ? "DITERIMA" : "DITOLAK"));
+
+        OnOfferDecided?.Invoke(currentDay, accepted);
         StartDay();
+    }
+
+    void AcceptOffer(TaskData data, TaskNote note)
+    {
+        activeTasks.Add(data);
+        notes[data.taskID] = note;
+        LayoutStack(note);
     }
 
     void StartDay()
     {
+        IsChangingDay = false;
+
         // Reset status selesai semua tugas (tugas lama tetap menumpuk)
         foreach (TaskData task in activeTasks)
             task.isCompleted = false;
 
-        List<TaskData> newlyAdded = new List<TaskData>();
-
-        if (currentDay <= dailyPlans.Length)
-        {
-            string[] newTasks = dailyPlans[currentDay - 1].newTasks;
-
-            foreach (string task in newTasks)
-            {
-                // Format: ID|Nama Tugas
-                string[] parts = task.Split('|');
-
-                if (parts.Length == 2)
-                {
-                    TaskData data = new TaskData
-                    {
-                        taskID = parts[0].Trim(),
-                        taskName = parts[1].Trim(),
-                        isCompleted = false
-                    };
-
-                    activeTasks.Add(data);
-                    newlyAdded.Add(data);
-                }
-                else
-                {
-                    Debug.LogWarning("Format tugas salah (harus ID|Nama): " + task);
-                }
-            }
-        }
-
-        SpawnAndLayoutNotes(newlyAdded);
         UpdateUI();
 
         Debug.Log("DAY " + currentDay + " STARTED!");
@@ -102,12 +252,39 @@ public class DayTaskManager : MonoBehaviour
         OnDayStarted?.Invoke(currentDay);
     }
 
+    // ---------- NOTE ----------
+
+    TaskNote CreateNote(TaskData data)
+    {
+        TaskNote note = Instantiate(notePrefab, notesContainer);
+        note.container = notesContainer;
+        note.Setup(data.taskID, data.description);
+
+        note.jitter = new Vector2(
+            UnityEngine.Random.Range(-randomPositionJitter.x, randomPositionJitter.x),
+            UnityEngine.Random.Range(-randomPositionJitter.y, randomPositionJitter.y));
+        note.restRotation = UnityEngine.Random.Range(
+            randomRotationRange.x, randomRotationRange.y);
+
+        notes[data.taskID] = note;
+        return note;
+    }
+
+    float GetOffscreenTopY(TaskNote note)
+    {
+        RectTransform nr = note.GetComponent<RectTransform>();
+        return notesContainer.rect.height * 0.5f
+               + nr.rect.height * 0.5f
+               + spawnHeightOffset;
+    }
+
     // Titik pusat note pertama, dihitung dari bagian atas spawnArea
     Vector2 GetStackStart()
     {
         if (spawnArea == null) return Vector2.zero;
 
-        float noteHalfHeight = notePrefab.GetComponent<RectTransform>().rect.height * 0.5f;
+        // Tinggi dihitung setelah dikecilkan, supaya note pertama pas di tepi atas area
+        float noteHalfHeight = notePrefab.GetComponent<RectTransform>().rect.height * 0.5f * stackedScale;
 
         Vector3 localInArea = new Vector3(
             spawnArea.rect.center.x,
@@ -120,34 +297,15 @@ public class DayTaskManager : MonoBehaviour
         return new Vector2(inContainer.x, inContainer.y);
     }
 
-    void SpawnAndLayoutNotes(List<TaskData> newlyAdded)
+    // Susun semua note yang diterima ke area tempel.
+    // note yang baru diterima meluncur dari posisinya saat ini (tengah scene).
+    void LayoutStack(TaskNote justAccepted)
     {
-        if (notePrefab == null || notesContainer == null) return;
-
         if (spawnArea == null)
-            Debug.LogWarning("Spawn Area belum diisi, note akan muncul di tengah container.");
-
-        // Buat note untuk tugas baru
-        foreach (TaskData data in newlyAdded)
-        {
-            TaskNote note = Instantiate(notePrefab, notesContainer);
-            note.container = notesContainer;
-            note.Setup(data.taskID, data.taskName);
-
-            note.jitter = new Vector2(
-                UnityEngine.Random.Range(-randomPositionJitter.x, randomPositionJitter.x),
-                UnityEngine.Random.Range(-randomPositionJitter.y, randomPositionJitter.y));
-            note.restRotation = UnityEngine.Random.Range(
-                randomRotationRange.x, randomRotationRange.y);
-
-            notes[data.taskID] = note;
-        }
+            Debug.LogWarning("Spawn Area belum diisi, note akan menempel di tengah container.");
 
         Vector2 start = GetStackStart();
-        float containerHeight = notesContainer.rect.height;
-
         int stackIndex = 0;   // hanya menghitung note yang belum pernah di-drag
-        int newIndex = 0;
 
         foreach (TaskData data in activeTasks)
         {
@@ -159,23 +317,13 @@ public class DayTaskManager : MonoBehaviour
             Vector2 target = start + stackOffset * stackIndex + note.jitter;
             stackIndex++;
 
-            float delay = 0f;
-
-            if (newlyAdded.Contains(data))
-            {
-                RectTransform nr = note.GetComponent<RectTransform>();
-                float startY = containerHeight * 0.5f
-                               + nr.rect.height * 0.5f
-                               + spawnHeightOffset;
-
-                note.SetStart(new Vector2(target.x, startY), note.restRotation);
-                delay = newIndex * delayBetweenNotes;
-                newIndex++;
-            }
-
-            note.MoveTo(target, note.restRotation, delay);
+            // Hanya note baru yang perlu bergerak; yang lain sudah di tempatnya
+            if (note == justAccepted)
+                note.MoveTo(target, note.restRotation, 0f, stackedScale);
         }
     }
+
+    // ---------- TUGAS ----------
 
     public void CompleteTask(string taskID)
     {
@@ -191,7 +339,7 @@ public class DayTaskManager : MonoBehaviour
 
         task.isCompleted = true;
 
-        Debug.Log("TASK DONE: " + task.taskName);
+        Debug.Log("TASK DONE: " + task.description);
 
         UpdateUI();
         CheckAllTasksCompleted();
@@ -218,7 +366,7 @@ public class DayTaskManager : MonoBehaviour
             return;
         }
 
-        StartDay();
+        StartCoroutine(NextDayRoutine());
     }
 
     void UpdateUI()
@@ -233,7 +381,7 @@ public class DayTaskManager : MonoBehaviour
             foreach (TaskData task in activeTasks)
             {
                 string status = task.isCompleted ? "[DONE]" : "[ ]";
-                taskListText.text += status + " " + task.taskName + "\n";
+                taskListText.text += status + " " + task.description + "\n";
             }
         }
 

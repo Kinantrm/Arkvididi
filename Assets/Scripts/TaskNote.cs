@@ -1,15 +1,24 @@
+using System;
 using System.Collections;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
+using UnityEngine.Serialization;
 using UnityEngine.UI;
 
 public class TaskNote : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDragHandler
 {
     [Header("References")]
-    public TMP_Text titleText;
+    [FormerlySerializedAs("titleText")]
+    public TMP_Text descriptionText;      // menampilkan deskripsi tugas
     public Image paperImage;
     public GameObject doneStamp;          // opsional: stempel/centang
+
+    [Header("Decision (hanya tampil saat note jadi tawaran)")]
+    [Tooltip("Object induk yang berisi tombol Terima & Tolak (taruh di bawah kertas)")]
+    public GameObject decisionPanel;
+    public Button acceptButton;
+    public Button rejectButton;
 
     [Header("Colors")]
     public Color normalColor = Color.white;
@@ -29,29 +38,83 @@ public class TaskNote : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDrag
 
     [HideInInspector] public Vector2 jitter;
     [HideInInspector] public float restRotation;
+    [HideInInspector] public float restScale = 1f;      // ukuran saat diam (diatur lewat MoveTo)
     [HideInInspector] public RectTransform container;   // diisi oleh DayTaskManager
 
     public string TaskID { get; private set; }
     public bool IsCompleted { get; private set; }
     public bool WasDragged { get; private set; }
+    public bool IsOffer { get; private set; }
 
     RectTransform rect;
     Coroutine moveRoutine;
     Coroutine punchRoutine;
     Vector2 dragOffset;
     bool isDragging;
+    Action<bool> onDecision;
 
     void Awake()
     {
         rect = GetComponent<RectTransform>();
+        SetDecisionVisible(false);
     }
 
-    public void Setup(string id, string taskName)
+    public void Setup(string id, string description)
     {
         TaskID = id;
-        if (titleText != null) titleText.text = taskName;
+        if (descriptionText != null) descriptionText.text = description;
         ApplyVisual(false);
     }
+
+    // ---------- TAWARAN (TERIMA / TOLAK) ----------
+
+    // Ubah note ini jadi tawaran: tombol muncul, drag dimatikan.
+    // callback dipanggil dengan true = terima, false = tolak.
+    public void ShowOffer(Action<bool> callback)
+    {
+        IsOffer = true;
+        onDecision = callback;
+
+        if (acceptButton != null)
+        {
+            acceptButton.onClick.RemoveAllListeners();
+            acceptButton.onClick.AddListener(() => Decide(true));
+        }
+
+        if (rejectButton != null)
+        {
+            rejectButton.onClick.RemoveAllListeners();
+            rejectButton.onClick.AddListener(() => Decide(false));
+        }
+
+        SetDecisionVisible(true);
+    }
+
+    void Decide(bool accepted)
+    {
+        if (!IsOffer) return;   // cegah klik ganda
+
+        Action<bool> cb = onDecision;
+        HideOffer();
+        cb?.Invoke(accepted);
+    }
+
+    // Sembunyikan tombol: note kembali jadi note biasa (hanya deskripsi)
+    public void HideOffer()
+    {
+        IsOffer = false;
+        onDecision = null;
+        SetDecisionVisible(false);
+    }
+
+    void SetDecisionVisible(bool visible)
+    {
+        if (decisionPanel != null) decisionPanel.SetActive(visible);
+        if (acceptButton != null) acceptButton.gameObject.SetActive(visible);
+        if (rejectButton != null) rejectButton.gameObject.SetActive(visible);
+    }
+
+    // ---------- STATUS ----------
 
     public void SetCompleted(bool done)
     {
@@ -72,9 +135,9 @@ public class TaskNote : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDrag
         if (paperImage != null) paperImage.color = done ? doneColor : normalColor;
         if (doneStamp != null) doneStamp.SetActive(done);
 
-        if (titleText != null)
+        if (descriptionText != null)
         {
-            titleText.fontStyle = done
+            descriptionText.fontStyle = done
                 ? FontStyles.Strikethrough
                 : FontStyles.Normal;
         }
@@ -87,10 +150,12 @@ public class TaskNote : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDrag
         rect.localRotation = Quaternion.Euler(0, 0, rotZ);
     }
 
-    public void MoveTo(Vector2 targetPos, float targetRotZ, float delay)
+    // targetScale: ukuran akhir note (1 = ukuran asli prefab, 0.25 = 25%)
+    public void MoveTo(Vector2 targetPos, float targetRotZ, float delay, float targetScale = 1f)
     {
         StopMove();
-        moveRoutine = StartCoroutine(MoveRoutine(targetPos, targetRotZ, delay));
+        restScale = targetScale;
+        moveRoutine = StartCoroutine(MoveRoutine(targetPos, targetRotZ, delay, targetScale));
     }
 
     void StopMove()
@@ -102,13 +167,16 @@ public class TaskNote : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDrag
         }
     }
 
-    IEnumerator MoveRoutine(Vector2 targetPos, float targetRotZ, float delay)
+    IEnumerator MoveRoutine(Vector2 targetPos, float targetRotZ, float delay, float targetScale)
     {
         if (delay > 0f) yield return new WaitForSeconds(delay);
 
         Vector2 startPos = rect.anchoredPosition;
         float startRot = rect.localEulerAngles.z;
         if (startRot > 180f) startRot -= 360f;
+
+        Vector3 startScale = rect.localScale;
+        Vector3 endScale = Vector3.one * targetScale;
 
         float t = 0f;
         while (t < 1f)
@@ -119,12 +187,14 @@ public class TaskNote : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDrag
             rect.anchoredPosition = Vector2.LerpUnclamped(startPos, targetPos, k);
             rect.localRotation = Quaternion.Euler(
                 0, 0, Mathf.LerpUnclamped(startRot, targetRotZ, k));
+            rect.localScale = Vector3.LerpUnclamped(startScale, endScale, k);
 
             yield return null;
         }
 
         rect.anchoredPosition = targetPos;
         rect.localRotation = Quaternion.Euler(0, 0, targetRotZ);
+        rect.localScale = endScale;
         moveRoutine = null;
     }
 
@@ -135,10 +205,10 @@ public class TaskNote : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDrag
         {
             t += Time.deltaTime / Mathf.Max(0.01f, punchDuration);
             float s = Mathf.Lerp(punchScale, 1f, Mathf.Clamp01(t));
-            rect.localScale = Vector3.one * s;
+            rect.localScale = Vector3.one * (s * restScale);
             yield return null;
         }
-        rect.localScale = Vector3.one;
+        rect.localScale = Vector3.one * restScale;
         punchRoutine = null;
     }
 
@@ -156,7 +226,7 @@ public class TaskNote : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDrag
 
     public void OnBeginDrag(PointerEventData eventData)
     {
-        if (!draggable) return;
+        if (!draggable || IsOffer) return;   // tawaran tidak boleh digeser
         if (!PointerToLocal(eventData, out Vector2 local)) return;
 
         isDragging = true;
@@ -171,7 +241,7 @@ public class TaskNote : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDrag
 
         transform.SetAsLastSibling();               // tampil paling depan
         dragOffset = rect.anchoredPosition - local;
-        rect.localScale = Vector3.one * dragScale;
+        rect.localScale = Vector3.one * (dragScale * restScale);
     }
 
     public void OnDrag(PointerEventData eventData)
@@ -187,6 +257,6 @@ public class TaskNote : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDrag
         if (!isDragging) return;
 
         isDragging = false;
-        rect.localScale = Vector3.one;
+        rect.localScale = Vector3.one * restScale;
     }
 }

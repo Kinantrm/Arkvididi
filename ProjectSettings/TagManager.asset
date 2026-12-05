@@ -42,3 +42,9 @@ TagManager:
   - name: Default
     uniqueID: 0
     locked: 0
+  - name: bgb
+    uniqueID: 1244426275
+    locked: 0
+  - name: ball
+    uniqueID: 1649492225
+    locked: 0

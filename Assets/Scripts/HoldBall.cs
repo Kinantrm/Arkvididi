@@ -1,4 +1,3 @@
-
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -6,6 +5,8 @@ public class HoldBall : MonoBehaviour
 {
     [Header("Task Manager")]
     public DayTaskManager dayTaskManager;
+    [Tooltip("Harus sama dengan taskID di Daily Plans. Bola hanya muncul jika tugas ini sudah diterima")]
+    public string taskID = "ball_airtime";
 
     [Header("Drag Settings")]
     private Rigidbody2D rb;
@@ -20,6 +21,7 @@ public class HoldBall : MonoBehaviour
 
     private bool isGrounded = false;
     private bool hasWon = false;
+    private bool isVisible = false;
 
     [Header("UI")]
     public Text airtimeText;
@@ -32,21 +34,59 @@ public class HoldBall : MonoBehaviour
     private Vector3 originalScale;
     private Vector3 targetScale;
 
+    // Posisi awal bola (dipakai tiap kali bola muncul)
+    private Vector3 startPosition;
+    private Quaternion startRotation;
+    private Renderer[] renderers;
+
+    // Child bola (misal object text) ikut disembunyikan / ditampilkan
+    private GameObject[] childObjects;
+    private bool[] childWasActive;
+
     void Awake()
     {
         rb = GetComponent<Rigidbody2D>();
         mainCamera = Camera.main;
+        renderers = GetComponentsInChildren<Renderer>(true);
+
+        // Simpan status aktif awal tiap child supaya bisa dikembalikan saat bola muncul
+        int childCount = transform.childCount;
+        childObjects = new GameObject[childCount];
+        childWasActive = new bool[childCount];
+        for (int i = 0; i < childCount; i++)
+        {
+            childObjects[i] = transform.GetChild(i).gameObject;
+            childWasActive[i] = childObjects[i].activeSelf;
+        }
 
         originalGravity = rb.gravityScale;
 
-        // Simpan ukuran awal bola
+        // Simpan ukuran & posisi awal bola
         originalScale = transform.localScale;
         targetScale = originalScale;
+        startPosition = transform.position;
+        startRotation = transform.rotation;
+
+        // Bola disembunyikan sampai tugasnya diterima
+        HideBall();
     }
 
     void Update()
     {
-        if (hasWon) return;
+        // Hari berganti: bola hilang selama pemain memilih terima/tolak.
+        // Bola muncul lagi lewat ResetForNewDay setelah pemain memilih.
+        if (isVisible && dayTaskManager != null &&
+            (dayTaskManager.IsAwaitingDecision || dayTaskManager.IsChangingDay))
+        {
+            HideBall();
+
+            if (winPanel != null)
+                winPanel.SetActive(false);
+
+            return;
+        }
+
+        if (!isVisible || hasWon) return;
 
         // Smooth scale animation
         transform.localScale = Vector3.Lerp(
@@ -92,8 +132,8 @@ public class HoldBall : MonoBehaviour
         // Update UI
         if (airtimeText != null)
         {
-            airtimeText.text = 
-                currentAirtime.ToString("F1")  + "s";
+            airtimeText.text =
+                currentAirtime.ToString("F1") + "s";
         }
 
         // Win condition
@@ -105,7 +145,7 @@ public class HoldBall : MonoBehaviour
 
     void FixedUpdate()
     {
-        if (isDragging && !hasWon)
+        if (isVisible && isDragging && !hasWon)
         {
             Vector2 mousePosition =
                 mainCamera.ScreenToWorldPoint(Input.mousePosition);
@@ -124,6 +164,49 @@ public class HoldBall : MonoBehaviour
 
         // Kembalikan ukuran bola
         targetScale = originalScale;
+    }
+
+    // ---------- MUNCUL / HILANG ----------
+
+    void ShowBall()
+    {
+        isVisible = true;
+
+        transform.position = startPosition;
+        transform.rotation = startRotation;
+
+        rb.simulated = true;
+        rb.velocity = Vector2.zero;
+        rb.angularVelocity = 0f;
+        rb.gravityScale = originalGravity;
+
+        foreach (Renderer r in renderers)
+            r.enabled = true;
+
+        // Tampilkan child sesuai status awalnya
+        for (int i = 0; i < childObjects.Length; i++)
+            childObjects[i].SetActive(childWasActive[i]);
+
+        // Muncul dengan efek membesar dari nol
+        transform.localScale = Vector3.zero;
+        targetScale = originalScale;
+    }
+
+    void HideBall()
+    {
+        isVisible = false;
+        isDragging = false;
+
+        rb.velocity = Vector2.zero;
+        rb.angularVelocity = 0f;
+        rb.simulated = false;
+
+        foreach (Renderer r in renderers)
+            r.enabled = false;
+
+        // Sembunyikan semua child (text, UI, dll)
+        for (int i = 0; i < childObjects.Length; i++)
+            childObjects[i].SetActive(false);
     }
 
     // Detect Ground collision
@@ -171,15 +254,14 @@ public class HoldBall : MonoBehaviour
         isDragging = false;
         isGrounded = false;
 
-        rb.gravityScale = originalGravity;
-        rb.velocity = Vector2.zero;
-
-        // Reset ukuran bola
-        transform.localScale = originalScale;
-        targetScale = originalScale;
-
         if (winPanel != null)
             winPanel.SetActive(false);
+
+        // Bola hanya muncul kalau tugasnya sudah diterima
+        if (dayTaskManager != null && dayTaskManager.IsTaskActive(taskID))
+            ShowBall();
+        else
+            HideBall();
     }
 
     void WinGame()
@@ -189,16 +271,21 @@ public class HoldBall : MonoBehaviour
         hasWon = true;
         isDragging = false;
 
-        rb.gravityScale = 0;
+        // Tidak bisa di-drag lagi (Update berhenti saat hasWon),
+        // gravitasi dinyalakan supaya bola jatuh ke bawah.
+        rb.velocity = Vector2.zero;
+        rb.angularVelocity = 0f;
+        rb.gravityScale = originalGravity;
 
         // Kembalikan ukuran bola
+        transform.localScale = originalScale;
         targetScale = originalScale;
 
         if (winPanel != null)
             winPanel.SetActive(true);
 
         if (dayTaskManager != null)
-            dayTaskManager.CompleteTask("ball_airtime");
+            dayTaskManager.CompleteTask(taskID);
 
         Debug.Log("BALL TASK COMPLETED!");
     }

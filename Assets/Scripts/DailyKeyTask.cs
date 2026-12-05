@@ -8,14 +8,19 @@ public class QTEKey
     [Header("Task")]
     public string taskID = "press_space";
     public KeyCode key = KeyCode.Space;
-    [Tooltip("QTE ini aktif mulai hari ke berapa (menumpuk di hari berikutnya)")]
-    public int startDay = 2;
+    // QTE aktif hanya kalau tugasnya sudah DITERIMA pemain (lihat DayTaskManager.IsTaskActive)
 
     [Header("Waktu")]
     [Tooltip("Batas waktu menekan tombol (detik)")]
     public float duration = 3f;
-    [Tooltip("Jeda sebelum QTE muncul setelah hari dimulai (detik)")]
-    public float startDelay = 1f;
+    [Tooltip("Jeda acak sebelum QTE muncul setelah hari dimulai: batas MINIMUM (detik)")]
+    public float startDelayMin = 1f;
+    [Tooltip("Jeda acak sebelum QTE muncul setelah hari dimulai: batas MAKSIMUM (detik). Samakan dengan Min kalau tidak mau acak")]
+    public float startDelayMax = 4f;
+
+    [Header("Posisi")]
+    [Tooltip("Opsional: area khusus untuk QTE ini. Kosongkan untuk memakai Spawn Area global")]
+    public RectTransform spawnAreaOverride;
 
     [Header("UI")]
     [Tooltip("Gambar tombol. Jadikan progress bar sebagai CHILD dari object ini")]
@@ -40,14 +45,43 @@ public class DailyKeyTask : MonoBehaviour
     [Header("QTE List")]
     public QTEKey[] qteKeys;
 
+    [Header("Area Spawn Posisi")]
+    [Tooltip("RectTransform kosong di scene (dalam Canvas) sebagai area tempat tombol QTE boleh muncul")]
+    public RectTransform spawnArea;
+    [Tooltip("Jarak aman dari tepi area (unit lokal area)")]
+    public Vector2 areaPadding = new Vector2(10f, 10f);
+    [Tooltip("Coba hindari tumpang tindih dengan QTE lain yang sedang tampil")]
+    public bool avoidOverlap = true;
+    [Tooltip("Jarak minimum antar tombol saat avoid overlap")]
+    public float overlapSpacing = 10f;
+    public int maxPlacementAttempts = 20;
+
     [Header("Saat Gagal")]
-    [Tooltip("Jeda sebelum QTE muncul lagi setelah waktu habis (detik)")]
-    public float retryDelay = 1.5f;
+    [Tooltip("Jeda acak sebelum QTE muncul lagi setelah waktu habis: MINIMUM (detik)")]
+    public float retryDelayMin = 1f;
+    [Tooltip("Jeda acak sebelum QTE muncul lagi setelah waktu habis: MAKSIMUM (detik)")]
+    public float retryDelayMax = 2.5f;
     public UnityEvent onQTEFailed;           // opsional: suara, shake, dll.
 
     [Header("Warna Progress Bar")]
     public Color fullColor = new Color(0.3f, 0.85f, 0.3f);
     public Color emptyColor = new Color(0.9f, 0.2f, 0.2f);
+
+    bool warnedNoArea;
+
+    void OnValidate()
+    {
+        retryDelayMin = Mathf.Max(0f, retryDelayMin);
+        retryDelayMax = Mathf.Max(retryDelayMin, retryDelayMax);
+
+        if (qteKeys == null) return;
+        foreach (QTEKey q in qteKeys)
+        {
+            if (q == null) continue;
+            q.startDelayMin = Mathf.Max(0f, q.startDelayMin);
+            q.startDelayMax = Mathf.Max(q.startDelayMin, q.startDelayMax);
+        }
+    }
 
     void Awake()
     {
@@ -73,10 +107,11 @@ public class DailyKeyTask : MonoBehaviour
         {
             Hide(q);
 
-            if (day >= q.startDay)
+            // Aktif hanya jika pemain menerima tugas ini (tugas ditolak = tidak muncul)
+            if (dayTaskManager != null && dayTaskManager.IsTaskActive(q.taskID))
             {
                 q.state = Delay;
-                q.timer = q.startDelay;
+                q.timer = RandomRange(q.startDelayMin, q.startDelayMax);
             }
             else
             {
@@ -109,6 +144,8 @@ public class DailyKeyTask : MonoBehaviour
         q.state = Running;
         q.timer = q.duration;
 
+        PlaceRandomly(q);
+
         if (q.keyImage != null) q.keyImage.SetActive(true);
         SetProgress(q, 1f);
     }
@@ -137,11 +174,119 @@ public class DailyKeyTask : MonoBehaviour
 
             Hide(q);
             q.state = Cooldown;
-            q.timer = retryDelay;
+            q.timer = RandomRange(retryDelayMin, retryDelayMax);
 
             onQTEFailed?.Invoke();
         }
     }
+
+    // ---------- POSISI ACAK ----------
+
+    void PlaceRandomly(QTEKey q)
+    {
+        if (q.keyImage == null) return;
+
+        RectTransform area = q.spawnAreaOverride != null ? q.spawnAreaOverride : spawnArea;
+        if (area == null)
+        {
+            if (!warnedNoArea)
+            {
+                Debug.LogWarning("Spawn Area belum diisi, QTE muncul di posisi aslinya.");
+                warnedNoArea = true;
+            }
+            return;
+        }
+
+        RectTransform rt = q.keyImage.GetComponent<RectTransform>();
+        if (rt == null) return;
+
+        Rect r = area.rect;
+        Vector2 size = SizeInArea(rt, area);
+        Vector2 pivot = rt.pivot;
+
+        // Batas posisi pivot supaya seluruh gambar tetap di dalam area
+        float minX = r.xMin + areaPadding.x + size.x * pivot.x;
+        float maxX = r.xMax - areaPadding.x - size.x * (1f - pivot.x);
+        float minY = r.yMin + areaPadding.y + size.y * pivot.y;
+        float maxY = r.yMax - areaPadding.y - size.y * (1f - pivot.y);
+
+        // Area lebih kecil dari gambar: taruh di tengah
+        if (minX > maxX) minX = maxX = r.center.x;
+        if (minY > maxY) minY = maxY = r.center.y;
+
+        Vector2 chosen = new Vector2(
+            Random.Range(minX, maxX),
+            Random.Range(minY, maxY));
+
+        if (avoidOverlap)
+        {
+            int attempts = Mathf.Max(1, maxPlacementAttempts);
+            for (int i = 0; i < attempts; i++)
+            {
+                Vector2 candidate = new Vector2(
+                    Random.Range(minX, maxX),
+                    Random.Range(minY, maxY));
+
+                chosen = candidate;
+                if (!OverlapsOthers(q, candidate, size, pivot, area))
+                    break;
+            }
+        }
+
+        rt.position = area.TransformPoint(new Vector3(chosen.x, chosen.y, 0f));
+    }
+
+    bool OverlapsOthers(QTEKey self, Vector2 pivotPos, Vector2 size, Vector2 pivot, RectTransform area)
+    {
+        Rect candidate = MakeRect(pivotPos, size, pivot, overlapSpacing);
+
+        foreach (QTEKey other in qteKeys)
+        {
+            if (other == self) continue;
+            if (other.state != Running || other.keyImage == null || !other.keyImage.activeSelf) continue;
+
+            RectTransform ort = other.keyImage.GetComponent<RectTransform>();
+            if (ort == null) continue;
+
+            Vector3 local = area.InverseTransformPoint(ort.position);
+            Rect otherRect = MakeRect(
+                new Vector2(local.x, local.y),
+                SizeInArea(ort, area),
+                ort.pivot,
+                0f);
+
+            if (candidate.Overlaps(otherRect)) return true;
+        }
+
+        return false;
+    }
+
+    static Rect MakeRect(Vector2 pivotPos, Vector2 size, Vector2 pivot, float margin)
+    {
+        Vector2 min = pivotPos - Vector2.Scale(size, pivot) - Vector2.one * margin;
+        Vector2 full = size + Vector2.one * (margin * 2f);
+        return new Rect(min, full);
+    }
+
+    // Ukuran gambar dalam satuan lokal spawn area
+    static Vector2 SizeInArea(RectTransform rt, RectTransform area)
+    {
+        Vector3 s = rt.lossyScale;
+        Vector3 a = area.lossyScale;
+
+        float sx = Mathf.Approximately(a.x, 0f) ? 1f : s.x / a.x;
+        float sy = Mathf.Approximately(a.y, 0f) ? 1f : s.y / a.y;
+
+        return new Vector2(rt.rect.width * sx, rt.rect.height * sy);
+    }
+
+    static float RandomRange(float min, float max)
+    {
+        if (max < min) max = min;
+        return Random.Range(min, max);
+    }
+
+    // ---------- UI ----------
 
     void SetProgress(QTEKey q, float ratio)
     {
