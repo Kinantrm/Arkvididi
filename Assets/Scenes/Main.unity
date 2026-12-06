@@ -699,8 +699,8 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: 776, y: -568.02}
-  m_SizeDelta: {x: 175.46, y: 179.21}
+  m_AnchoredPosition: {x: 748.6, y: -573.6}
+  m_SizeDelta: {x: 103.45, y: 114.92}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &217417213
 MonoBehaviour:
@@ -778,8 +778,8 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 0}
-  m_Type: 0
+  m_Sprite: {fileID: 10905, guid: 0000000000000000f000000000000000, type: 0}
+  m_Type: 1
   m_PreserveAspect: 0
   m_FillCenter: 1
   m_FillMethod: 4
@@ -5993,7 +5993,7 @@ MonoBehaviour:
     duration: 3
     startDelayMin: 1
     startDelayMax: 25
-    repeatCountMin: 3
+    repeatCountMin: 5
     repeatCountMax: 5
     repeatDelayMin: 2
     repeatDelayMax: 6
@@ -6009,8 +6009,8 @@ MonoBehaviour:
     duration: 3
     startDelayMin: 1
     startDelayMax: 25
-    repeatCountMin: 3
-    repeatCountMax: 4
+    repeatCountMin: 4
+    repeatCountMax: 5
     repeatDelayMin: 2
     repeatDelayMax: 6
     spawnAreaOverride: {fileID: 2013139287}
@@ -6025,7 +6025,7 @@ MonoBehaviour:
     duration: 3
     startDelayMin: 1
     startDelayMax: 25
-    repeatCountMin: 4
+    repeatCountMin: 6
     repeatCountMax: 6
     repeatDelayMin: 2
     repeatDelayMax: 6
@@ -6041,8 +6041,8 @@ MonoBehaviour:
     duration: 3
     startDelayMin: 1
     startDelayMax: 25
-    repeatCountMin: 2
-    repeatCountMax: 4
+    repeatCountMin: 3
+    repeatCountMax: 5
     repeatDelayMin: 2
     repeatDelayMax: 6
     spawnAreaOverride: {fileID: 2013139287}
@@ -6057,8 +6057,8 @@ MonoBehaviour:
     duration: 3
     startDelayMin: 1
     startDelayMax: 25
-    repeatCountMin: 2
-    repeatCountMax: 4
+    repeatCountMin: 4
+    repeatCountMax: 6
     repeatDelayMin: 2
     repeatDelayMax: 6
     spawnAreaOverride: {fileID: 2013139287}
@@ -6074,7 +6074,7 @@ MonoBehaviour:
     startDelayMin: 1
     startDelayMax: 25
     repeatCountMin: 2
-    repeatCountMax: 4
+    repeatCountMax: 6
     repeatDelayMin: 2
     repeatDelayMax: 6
     spawnAreaOverride: {fileID: 2013139287}
@@ -6089,8 +6089,8 @@ MonoBehaviour:
     duration: 3
     startDelayMin: 1
     startDelayMax: 25
-    repeatCountMin: 2
-    repeatCountMax: 4
+    repeatCountMin: 3
+    repeatCountMax: 6
     repeatDelayMin: 2
     repeatDelayMax: 6
     spawnAreaOverride: {fileID: 2013139287}
