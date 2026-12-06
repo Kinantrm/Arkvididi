@@ -92,6 +92,8 @@ public class DayTaskManager : MonoBehaviour
     public event Action<int, bool> OnOfferDecided;
     // dipanggil saat semua hari selesai -> dipakai EndingRules untuk Ending 4
     public event Action OnAllDaysCompleted;
+    // dipanggil saat note tawaran muncul -> dipakai GameAudio untuk SFX pop up
+    public event Action OnOfferShown;
 
     readonly Dictionary<string, TaskNote> notes = new Dictionary<string, TaskNote>();
 
@@ -220,6 +222,7 @@ public class DayTaskManager : MonoBehaviour
                            && currentDay < noRejectFromDay;
         note.ShowOffer(accepted => ResolveOffer(data, note, accepted), allowReject);
         note.MoveTo(offerPosition, 0f, 0f);
+        OnOfferShown?.Invoke();
     }
 
     void ResolveOffer(TaskData data, TaskNote note, bool accepted)

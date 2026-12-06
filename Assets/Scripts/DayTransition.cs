@@ -51,6 +51,10 @@ public class DayTransition : MonoBehaviour
 
     public bool IsPlaying { get; private set; }
 
+    // Dipakai GameAudio: volume ambient mengecil saat layar menutup, naik saat layar membuka
+    public event Action OnCoverStart;
+    public event Action OnRevealStart;
+
     Sprite defaultSprite;
     string defaultText;
 
@@ -81,6 +85,7 @@ public class DayTransition : MonoBehaviour
         }
 
         IsPlaying = true;
+        OnCoverStart?.Invoke();
 
         float hold = ApplyEntry(day);
 
@@ -102,6 +107,7 @@ public class DayTransition : MonoBehaviour
         if (hold > 0f)
             yield return new WaitForSeconds(hold);
 
+        OnRevealStart?.Invoke();
         yield return Fade(1f, 0f, fadeOutDuration);
 
         SetVisible(false);
