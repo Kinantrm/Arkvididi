@@ -39,6 +39,13 @@ public class HoldBall : MonoBehaviour
     private Quaternion startRotation;
     private Renderer[] renderers;
 
+    // Bola berupa UI Image: Image bukan Renderer, jadi di-hide/show lewat komponen Graphic
+    private Graphic[] graphics;
+    private bool[] graphicWasEnabled;
+
+    // Canvas Screen Space - Overlay: koordinat dunia = piksel layar
+    private bool isOverlayCanvas;
+
     // Child bola (misal object text) ikut disembunyikan / ditampilkan
     private GameObject[] childObjects;
     private bool[] childWasActive;
@@ -48,6 +55,16 @@ public class HoldBall : MonoBehaviour
         rb = GetComponent<Rigidbody2D>();
         mainCamera = Camera.main;
         renderers = GetComponentsInChildren<Renderer>(true);
+
+        // Simpan status awal tiap Graphic (Image / Text) supaya bisa dikembalikan saat bola muncul
+        graphics = GetComponentsInChildren<Graphic>(true);
+        graphicWasEnabled = new bool[graphics.Length];
+        for (int i = 0; i < graphics.Length; i++)
+            graphicWasEnabled[i] = graphics[i].enabled;
+
+        Canvas canvas = GetComponentInParent<Canvas>();
+        isOverlayCanvas = canvas != null &&
+                          canvas.rootCanvas.renderMode == RenderMode.ScreenSpaceOverlay;
 
         // Simpan status aktif awal tiap child supaya bisa dikembalikan saat bola muncul
         int childCount = transform.childCount;
@@ -69,6 +86,15 @@ public class HoldBall : MonoBehaviour
 
         // Bola disembunyikan sampai tugasnya diterima
         HideBall();
+    }
+
+    // Posisi pointer dalam koordinat dunia (Overlay: piksel layar)
+    Vector2 GetPointerPosition()
+    {
+        if (isOverlayCanvas)
+            return Input.mousePosition;
+
+        return mainCamera.ScreenToWorldPoint(Input.mousePosition);
     }
 
     void Update()
@@ -105,8 +131,7 @@ public class HoldBall : MonoBehaviour
         // Start dragging
         if (Input.GetMouseButtonDown(0))
         {
-            Vector2 mousePosition =
-                mainCamera.ScreenToWorldPoint(Input.mousePosition);
+            Vector2 mousePosition = GetPointerPosition();
 
             Collider2D hit = Physics2D.OverlapPoint(mousePosition);
 
@@ -154,8 +179,7 @@ public class HoldBall : MonoBehaviour
     {
         if (isVisible && isDragging && !hasWon)
         {
-            Vector2 mousePosition =
-                mainCamera.ScreenToWorldPoint(Input.mousePosition);
+            Vector2 mousePosition = GetPointerPosition();
 
             rb.MovePosition(mousePosition + offset);
         }
@@ -190,6 +214,10 @@ public class HoldBall : MonoBehaviour
         foreach (Renderer r in renderers)
             r.enabled = true;
 
+        // Tampilkan Image / Text sesuai status awalnya
+        for (int i = 0; i < graphics.Length; i++)
+            graphics[i].enabled = graphicWasEnabled[i];
+
         // Tampilkan child sesuai status awalnya
         for (int i = 0; i < childObjects.Length; i++)
             childObjects[i].SetActive(childWasActive[i]);
@@ -210,6 +238,10 @@ public class HoldBall : MonoBehaviour
 
         foreach (Renderer r in renderers)
             r.enabled = false;
+
+        // Sembunyikan Image bola (dan Graphic lain di dalamnya)
+        foreach (Graphic g in graphics)
+            g.enabled = false;
 
         // Sembunyikan semua child (text, UI, dll)
         for (int i = 0; i < childObjects.Length; i++)

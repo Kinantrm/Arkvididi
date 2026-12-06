@@ -18,6 +18,16 @@ public class QTEKey
     [Tooltip("Jeda acak sebelum QTE muncul setelah hari dimulai: batas MAKSIMUM (detik). Samakan dengan Min kalau tidak mau acak")]
     public float startDelayMax = 4f;
 
+    [Header("Pengulangan per Hari")]
+    [Tooltip("Jumlah kemunculan QTE ini dalam satu hari: MINIMUM. Isi 1 dan 1 untuk perilaku lama (sekali saja)")]
+    public int repeatCountMin = 2;
+    [Tooltip("Jumlah kemunculan QTE ini dalam satu hari: MAKSIMUM (dipilih acak tiap hari)")]
+    public int repeatCountMax = 4;
+    [Tooltip("Jeda acak antar kemunculan setelah berhasil menekan: MINIMUM (detik)")]
+    public float repeatDelayMin = 2f;
+    [Tooltip("Jeda acak antar kemunculan setelah berhasil menekan: MAKSIMUM (detik)")]
+    public float repeatDelayMax = 6f;
+
     [Header("Posisi")]
     [Tooltip("Opsional: area khusus untuk QTE ini. Kosongkan untuk memakai Spawn Area global")]
     public RectTransform spawnAreaOverride;
@@ -31,8 +41,9 @@ public class QTEKey
     public Image fillImage;
 
     // state internal
-    [HideInInspector] public int state;      // 0 = nonaktif, 1 = menunggu muncul, 2 = berjalan, 3 = selesai, 4 = cooldown setelah gagal
+    [HideInInspector] public int state;      // 0 = nonaktif, 1 = menunggu muncul, 2 = berjalan, 3 = selesai, 4 = cooldown (setelah gagal / sebelum muncul lagi)
     [HideInInspector] public float timer;
+    [HideInInspector] public int remaining;  // sisa kemunculan yang harus berhasil hari ini
 }
 
 public class DailyKeyTask : MonoBehaviour
@@ -80,6 +91,11 @@ public class DailyKeyTask : MonoBehaviour
             if (q == null) continue;
             q.startDelayMin = Mathf.Max(0f, q.startDelayMin);
             q.startDelayMax = Mathf.Max(q.startDelayMin, q.startDelayMax);
+
+            q.repeatCountMin = Mathf.Max(1, q.repeatCountMin);
+            q.repeatCountMax = Mathf.Max(q.repeatCountMin, q.repeatCountMax);
+            q.repeatDelayMin = Mathf.Max(0f, q.repeatDelayMin);
+            q.repeatDelayMax = Mathf.Max(q.repeatDelayMin, q.repeatDelayMax);
         }
     }
 
@@ -112,6 +128,11 @@ public class DailyKeyTask : MonoBehaviour
             {
                 q.state = Delay;
                 q.timer = RandomRange(q.startDelayMin, q.startDelayMax);
+
+                // Jumlah kemunculan hari ini dipilih acak (batas atas inklusif)
+                q.remaining = Random.Range(
+                    Mathf.Max(1, q.repeatCountMin),
+                    Mathf.Max(q.repeatCountMin, q.repeatCountMax) + 1);
             }
             else
             {
@@ -160,8 +181,19 @@ public class DailyKeyTask : MonoBehaviour
         // Tombol ditekan tepat waktu
         if (Input.GetKeyDown(q.key))
         {
-            q.state = Done;
             Hide(q);
+            q.remaining--;
+
+            if (q.remaining > 0)
+            {
+                // Masih ada kemunculan lagi hari ini: tunggu acak lalu muncul lagi
+                q.state = Cooldown;
+                q.timer = RandomRange(q.repeatDelayMin, q.repeatDelayMax);
+                return;
+            }
+
+            // Kemunculan terakhir berhasil: tugas selesai
+            q.state = Done;
 
             // Dipanggil paling akhir: bisa memicu pergantian hari
             // yang mereset state semua QTE lewat SetupDay.
