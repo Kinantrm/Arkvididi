@@ -73,6 +73,13 @@ public class HoldBall : MonoBehaviour
 
     void Update()
     {
+        // Pause: bola tidak bisa digerakkan
+        if (PauseMenu.IsPaused)
+        {
+            if (Input.GetMouseButtonUp(0)) ReleaseBall();
+            return;
+        }
+
         // Hari berganti: bola hilang selama pemain memilih terima/tolak.
         // Bola muncul lagi lewat ResetForNewDay setelah pemain memilih.
         if (isVisible && dayTaskManager != null &&

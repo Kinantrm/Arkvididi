@@ -122,6 +122,11 @@ public class DailyKeyTask : MonoBehaviour
 
     void Update()
     {
+        // Berhenti kalau ending sudah dipicu atau pemain mati
+        if (EndingRules.Triggered) return;
+        if (PauseMenu.IsPaused) return;
+        if (PlayerHealth.Instance != null && PlayerHealth.Instance.IsDead) return;
+
         foreach (QTEKey q in qteKeys)
         {
             switch (q.state)
@@ -175,6 +180,10 @@ public class DailyKeyTask : MonoBehaviour
             Hide(q);
             q.state = Cooldown;
             q.timer = RandomRange(retryDelayMin, retryDelayMax);
+
+            // Kurangi HP (layar makin gelap)
+            if (PlayerHealth.Instance != null)
+                PlayerHealth.Instance.TakeDamage();
 
             onQTEFailed?.Invoke();
         }

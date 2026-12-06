@@ -28,6 +28,8 @@ public class DayTaskManager : MonoBehaviour
     public DailyPlan[] dailyPlans;
     [Tooltip("Hari 1 hanya menampilkan tombol Terima (tugas pertama wajib diterima, tidak bisa ditolak)")]
     public bool firstDayAcceptOnly = true;
+    [Tooltip("Mulai hari ini ke atas tombol Tolak disembunyikan (tugas wajib diterima)")]
+    public int noRejectFromDay = 5;
 
     [Header("UI")]
     public TMP_Text dayText;
@@ -86,8 +88,10 @@ public class DayTaskManager : MonoBehaviour
     public bool IsChangingDay { get; private set; }
 
     public event Action<int> OnDayStarted;
-    // (hari, diterima?) -> berguna untuk menghitung ending nanti
+    // (hari, diterima?) -> dipakai EndingRules untuk Ending 1 dan 2
     public event Action<int, bool> OnOfferDecided;
+    // dipanggil saat semua hari selesai -> dipakai EndingRules untuk Ending 4
+    public event Action OnAllDaysCompleted;
 
     readonly Dictionary<string, TaskNote> notes = new Dictionary<string, TaskNote>();
 
@@ -212,7 +216,8 @@ public class DayTaskManager : MonoBehaviour
 
         // Hari lain: turun ke tengah, tunggu keputusan pemain
         IsAwaitingDecision = true;
-        bool allowReject = !(currentDay == 1 && firstDayAcceptOnly);
+        bool allowReject = !(currentDay == 1 && firstDayAcceptOnly)
+                           && currentDay < noRejectFromDay;
         note.ShowOffer(accepted => ResolveOffer(data, note, accepted), allowReject);
         note.MoveTo(offerPosition, 0f, 0f);
     }
@@ -386,11 +391,14 @@ public class DayTaskManager : MonoBehaviour
 
     void NextDay()
     {
+        if (EndingRules.Triggered) return;
+
         currentDay++;
 
         if (currentDay > dailyPlans.Length)
         {
             Debug.Log("ALL DAYS COMPLETED!");
+            OnAllDaysCompleted?.Invoke();
             return;
         }
 
