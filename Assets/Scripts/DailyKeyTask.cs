@@ -28,6 +28,10 @@ public class QTEKey
     [Tooltip("Jeda acak antar kemunculan setelah berhasil menekan: MAKSIMUM (detik)")]
     public float repeatDelayMax = 6f;
 
+    [Header("Suara")]
+    [Tooltip("Opsional: SFX khusus untuk tombol ini saat ditekan. Kosong = pakai Press Sound global di DailyKeyTask")]
+    public AudioClip pressSoundOverride;
+
     [Header("Posisi")]
     [Tooltip("Opsional: area khusus untuk QTE ini. Kosongkan untuk memakai Spawn Area global")]
     public RectTransform spawnAreaOverride;
@@ -55,6 +59,16 @@ public class DailyKeyTask : MonoBehaviour
 
     [Header("QTE List")]
     public QTEKey[] qteKeys;
+
+    [Header("Suara (SFX)")]
+    [Tooltip("SFX saat tombol QTE berhasil ditekan. Dipakai semua QTE kecuali yang punya Press Sound Override")]
+    public AudioClip pressSound;
+    [Tooltip("Opsional: AudioSource khusus. Kosong = dibuat otomatis")]
+    public AudioSource audioSource;
+    [Range(0f, 1f)]
+    public float pressVolume = 0.8f;
+    [Tooltip("Variasi nada acak supaya tidak monoton (1 dan 1 = tanpa variasi)")]
+    public Vector2 pressPitchRange = new Vector2(0.97f, 1.03f);
 
     [Header("Area Spawn Posisi")]
     [Tooltip("RectTransform kosong di scene (dalam Canvas) sebagai area tempat tombol QTE boleh muncul")]
@@ -101,6 +115,18 @@ public class DailyKeyTask : MonoBehaviour
 
     void Awake()
     {
+        // Siapkan AudioSource otomatis kalau belum diisi
+        if (audioSource == null)
+        {
+            audioSource = GetComponent<AudioSource>();
+            if (audioSource == null)
+                audioSource = gameObject.AddComponent<AudioSource>();
+
+            audioSource.playOnAwake = false;
+            audioSource.loop = false;
+            audioSource.spatialBlend = 0f;   // 2D
+        }
+
         foreach (QTEKey q in qteKeys)
             Hide(q);
     }
@@ -181,6 +207,9 @@ public class DailyKeyTask : MonoBehaviour
         // Tombol ditekan tepat waktu
         if (Input.GetKeyDown(q.key))
         {
+            // SFX dibunyikan tiap kali QTE berhasil ditekan
+            PlayPressSound(q);
+
             Hide(q);
             q.remaining--;
 
@@ -219,6 +248,17 @@ public class DailyKeyTask : MonoBehaviour
 
             onQTEFailed?.Invoke();
         }
+    }
+
+    // ---------- SUARA ----------
+
+    void PlayPressSound(QTEKey q)
+    {
+        AudioClip clip = q.pressSoundOverride != null ? q.pressSoundOverride : pressSound;
+        if (clip == null || audioSource == null) return;
+
+        audioSource.pitch = Random.Range(pressPitchRange.x, pressPitchRange.y);
+        audioSource.PlayOneShot(clip, pressVolume);
     }
 
     // ---------- POSISI ACAK ----------

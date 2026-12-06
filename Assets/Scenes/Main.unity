@@ -5997,6 +5997,7 @@ MonoBehaviour:
     repeatCountMax: 5
     repeatDelayMin: 2
     repeatDelayMax: 6
+    pressSoundOverride: {fileID: 0}
     spawnAreaOverride: {fileID: 2013139287}
     keyImage: {fileID: 224353361}
     progressFill: {fileID: 1054263717}
@@ -6013,6 +6014,7 @@ MonoBehaviour:
     repeatCountMax: 5
     repeatDelayMin: 2
     repeatDelayMax: 6
+    pressSoundOverride: {fileID: 0}
     spawnAreaOverride: {fileID: 2013139287}
     keyImage: {fileID: 1778076855}
     progressFill: {fileID: 1598852350}
@@ -6029,6 +6031,7 @@ MonoBehaviour:
     repeatCountMax: 6
     repeatDelayMin: 2
     repeatDelayMax: 6
+    pressSoundOverride: {fileID: 0}
     spawnAreaOverride: {fileID: 2013139287}
     keyImage: {fileID: 408651897}
     progressFill: {fileID: 959646937}
@@ -6045,6 +6048,7 @@ MonoBehaviour:
     repeatCountMax: 5
     repeatDelayMin: 2
     repeatDelayMax: 6
+    pressSoundOverride: {fileID: 0}
     spawnAreaOverride: {fileID: 2013139287}
     keyImage: {fileID: 1928404796}
     progressFill: {fileID: 2086380110}
@@ -6061,6 +6065,7 @@ MonoBehaviour:
     repeatCountMax: 6
     repeatDelayMin: 2
     repeatDelayMax: 6
+    pressSoundOverride: {fileID: 0}
     spawnAreaOverride: {fileID: 2013139287}
     keyImage: {fileID: 1891914936}
     progressFill: {fileID: 890726013}
@@ -6077,6 +6082,7 @@ MonoBehaviour:
     repeatCountMax: 6
     repeatDelayMin: 2
     repeatDelayMax: 6
+    pressSoundOverride: {fileID: 0}
     spawnAreaOverride: {fileID: 2013139287}
     keyImage: {fileID: 1521104167}
     progressFill: {fileID: 1694761541}
@@ -6093,6 +6099,7 @@ MonoBehaviour:
     repeatCountMax: 6
     repeatDelayMin: 2
     repeatDelayMax: 6
+    pressSoundOverride: {fileID: 0}
     spawnAreaOverride: {fileID: 2013139287}
     keyImage: {fileID: 1105025109}
     progressFill: {fileID: 143061754}
@@ -6109,6 +6116,7 @@ MonoBehaviour:
     repeatCountMax: 4
     repeatDelayMin: 2
     repeatDelayMax: 6
+    pressSoundOverride: {fileID: 0}
     spawnAreaOverride: {fileID: 2013139287}
     keyImage: {fileID: 1297290804}
     progressFill: {fileID: 1033798038}
@@ -6125,6 +6133,7 @@ MonoBehaviour:
     repeatCountMax: 4
     repeatDelayMin: 2
     repeatDelayMax: 6
+    pressSoundOverride: {fileID: 0}
     spawnAreaOverride: {fileID: 2013139287}
     keyImage: {fileID: 1131252346}
     progressFill: {fileID: 1444205888}
@@ -6141,6 +6150,7 @@ MonoBehaviour:
     repeatCountMax: 4
     repeatDelayMin: 2
     repeatDelayMax: 6
+    pressSoundOverride: {fileID: 0}
     spawnAreaOverride: {fileID: 2013139287}
     keyImage: {fileID: 1216326289}
     progressFill: {fileID: 992336175}
@@ -6148,6 +6158,10 @@ MonoBehaviour:
     state: 0
     timer: 0
     remaining: 0
+  pressSound: {fileID: 8300000, guid: dbc81b4914d1881458c5c9b324de58bd, type: 3}
+  audioSource: {fileID: 0}
+  pressVolume: 0.8
+  pressPitchRange: {x: 0.97, y: 1.03}
   spawnArea: {fileID: 2013139287}
   areaPadding: {x: 10, y: 10}
   avoidOverlap: 1
